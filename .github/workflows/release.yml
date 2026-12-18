@@ -133,6 +133,8 @@ jobs:
               tools="$RUNNER_TEMP/media-tools"
               npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts \
                 @ffmpeg-installer/darwin-x64@4.1.0 @ffprobe-installer/darwin-x64@5.1.0
+              # With lifecycle scripts disabled, ffprobe is extracted without execute permission.
+              chmod u+x "$tools/node_modules/@ffmpeg-installer/darwin-x64/ffmpeg" "$tools/node_modules/@ffprobe-installer/darwin-x64/ffprobe"
               echo "$tools/node_modules/@ffmpeg-installer/darwin-x64" >> "$GITHUB_PATH"
               echo "$tools/node_modules/@ffprobe-installer/darwin-x64" >> "$GITHUB_PATH"
             elif [ "$RUNNER_OS" = macOS ]; then
@@ -148,6 +150,8 @@ jobs:
         run: |
           file="$RUNNER_TEMP/candidate/package.tgz"
           test "$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$HASH"
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
           node scripts/consumer.mjs "$file"
 
   inspect:
