@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+coverage/
+.env*
+.DS_Store
+*.tsbuildinfo
+*.[vV][bB][oO]
+*.[rR][eE][fF]
+*.[aA][vV][iI]
+*.[mM][pP]4
+*.[iI][nN][sS][vV]
+*.[lL][rR][vV]

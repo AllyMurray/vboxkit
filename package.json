@@ -1,0 +1,40 @@
+{
+  "name": "vboxkit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read Racelogic VBOX telemetry, synchronise video, analyse laps and export verified copies.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AllyMurray/vboxkit.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "bun@1.4.3",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/*.js",
+    "dist/*.d.ts",
+    "native/publish.c",
+    "scripts/native.mjs",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/native.mjs",
+    "check": "bun run build && tsc -p test/tsconfig.json",
+    "test": "bun run build && bun test ./test",
+    "test:node": "bun run build && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "6.0.3"
+  }
+}
