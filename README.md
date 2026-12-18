@@ -2,9 +2,32 @@
 
 VBoxKit is a TypeScript library for reading Racelogic VBOX logs, synchronising video, measuring laps and exporting verified copies. The public API is ESM for Node.js 22+ and Bun. There are no runtime npm dependencies.
 
-**Development build · 0.1.0.** Release candidates require manual npm approval. Automated tests use synthetic telemetry and generated video. Additional checks on copied recorder files covered log parsing, single-segment trimming and video lookup in Circuit Tools. Device compatibility, visual synchronisation and cuts across inconsistent video joins remain unverified. Use disposable copies when evaluating exports.
+## Install
 
-## Build and test
+Install [VBoxKit from npm](https://www.npmjs.com/package/vboxkit) with your package manager.
+
+```sh
+npm install vboxkit
+```
+
+```sh
+bun add vboxkit
+```
+
+You can read telemetry and analyse laps as soon as the package is installed. For video operations, make FFmpeg and ffprobe available on your PATH.
+
+```js
+import { readTelemetry } from 'vboxkit'
+
+const log = await readTelemetry('./input/Run.vbo')
+console.log(log.samples.length)
+```
+
+## Compatibility
+
+Automated tests use synthetic telemetry and generated video. Additional checks on copied recorder files covered log parsing, single-segment trimming and video lookup in Circuit Tools. Device compatibility, visual synchronisation and cuts across inconsistent video joins remain unverified. Use disposable copies when evaluating exports.
+
+## Build and test from source
 
 Use Bun, Node.js and a C compiler. The test suite also requires FFmpeg with libx264 and AAC encoding, plus ffprobe. Run these commands from this directory.
 

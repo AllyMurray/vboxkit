@@ -1,5 +1,9 @@
 # VBoxKit changelog
 
+## 0.1.1
+
+- Add npm and Bun installation instructions and clarify the tools required for telemetry, video and source builds. The public API and runtime code are unchanged.
+
 ## 0.1.0
 
 - Read, inspect and stream Racelogic VBO logs. Match video segments and align independent camera timelines using UTC.

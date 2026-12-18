@@ -1,6 +1,6 @@
 {
   "name": "vboxkit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Read Racelogic VBOX telemetry, synchronise video, analyse laps and export verified copies.",
   "repository": {
