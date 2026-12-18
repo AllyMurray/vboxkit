@@ -35,7 +35,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26, target: darwin-universal }
           - { runner: ubuntu-24.04, target: linux-x64 }
           - { runner: ubuntu-24.04-arm, target: linux-arm64 }
     runs-on: ${{ matrix.runner }}
@@ -54,8 +53,9 @@ jobs:
 
   pack:
     needs: native
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Build and test on the same Apple Silicon runner.
+    runs-on: macos-26
+    timeout-minutes: 20
     outputs:
       sha512: ${{ steps.pack.outputs.sha512 }}
       version: ${{ steps.pack.outputs.version }}
@@ -73,6 +73,8 @@ jobs:
           path: dist/native
       - name: Build declarations and check contracts
         run: |
+          test "$(node -p 'process.arch')" = arm64
+          node scripts/native.mjs
           chmod 755 dist/native/publish-*
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           bun install --frozen-lockfile --ignore-scripts
@@ -82,6 +84,20 @@ jobs:
           node --test scripts/release.test.mjs
       - id: pack
         run: node scripts/pack.mjs release "$RUNNER_TEMP/package.tgz"
+      - name: Install and test the archive on Apple Silicon
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HASH: ${{ steps.pack.outputs.sha512 }}
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            brew install ffmpeg
+          fi
+          file="$RUNNER_TEMP/package.tgz"
+          test "$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$HASH"
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
+          node scripts/consumer.mjs "$file"
       - name: Record the exact release archive
         env:
           HASH: ${{ steps.pack.outputs.sha512 }}
@@ -106,7 +122,6 @@ jobs:
         include:
           - { runner: ubuntu-24.04, node: 22 }
           - { runner: ubuntu-24.04-arm, node: 24 }
-          - { runner: macos-26, node: 24 }
           - { runner: macos-15-intel, node: 22 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -122,13 +137,11 @@ jobs:
           name: vboxkit-candidate
           path: ${{ runner.temp }}/candidate
       - name: Install test tools
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           if ! command -v ffmpeg || ! command -v ffprobe; then
-            if [ "$RUNNER_OS" = macOS ] && [ "$RUNNER_ARCH" = X64 ]; then
+            if [ "$RUNNER_OS" = macOS ]; then
+              test "$RUNNER_ARCH" = X64
               # No Homebrew Intel bottle. Avoid compiling a full FFmpeg toolchain.
               tools="$RUNNER_TEMP/media-tools"
               npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts \
@@ -137,8 +150,6 @@ jobs:
               chmod u+x "$tools/node_modules/@ffmpeg-installer/darwin-x64/ffmpeg" "$tools/node_modules/@ffprobe-installer/darwin-x64/ffprobe"
               echo "$tools/node_modules/@ffmpeg-installer/darwin-x64" >> "$GITHUB_PATH"
               echo "$tools/node_modules/@ffprobe-installer/darwin-x64" >> "$GITHUB_PATH"
-            elif [ "$RUNNER_OS" = macOS ]; then
-              brew install ffmpeg
             else
               sudo apt-get update -qq
               sudo apt-get install -y --no-install-recommends ffmpeg

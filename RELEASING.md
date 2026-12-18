@@ -25,7 +25,15 @@ If npm does not yet offer package settings for this name, the maintainer can [cr
 ~~~sh
 gh run download "$RUN_ID" --repo AllyMurray/vboxkit --name vboxkit-candidate --dir candidate
 test "sha512-$(openssl dgst -sha512 -binary candidate/package.tgz | openssl base64 -A)" = "$(cat candidate/integrity.txt)"
-npm stage publish ./candidate/package.tgz --ignore-scripts --access=public --tag=latest --registry=https://registry.npmjs.org/
+# Cache the CI version of npm without changing the global installation.
+npm exec --yes --ignore-scripts --package=npm@11.21.3 -- npm stage --help
+npm exec --yes --offline --ignore-scripts --package=npm@11.21.3 -- npm stage publish ./candidate/package.tgz --offline --dry-run --json --ignore-scripts --access=public --tag=latest --registry=https://registry.npmjs.org/
+~~~
+
+Check that the offline rehearsal reports the same integrity value. When ready to send the inspected version for approval, sign in to npm and stage it once.
+
+~~~sh
+npm exec --yes --ignore-scripts --package=npm@11.21.3 -- npm stage publish ./candidate/package.tgz --ignore-scripts --access=public --tag=latest --registry=https://registry.npmjs.org/
 ~~~
 
 ## Trusted publisher and approval
