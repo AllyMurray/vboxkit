@@ -1,0 +1,9 @@
+# VBoxKit changelog
+
+## 0.1.0
+
+- Read, inspect and stream Racelogic VBO logs. Match video segments and align independent camera timelines using UTC.
+- Analyse laps, sectors, corners and telemetry. Keep missing readings and ambiguous matches visible.
+- Export and verify recording copies, supported MP4 cuts and measured laps using exclusive destinations.
+- Supply precompiled publication helpers for macOS and Linux on x64 and arm64.
+- Keep reference lap encoding disabled until validated with a device and a known-good reference file.

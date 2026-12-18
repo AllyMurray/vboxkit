@@ -2,7 +2,7 @@
 
 VBoxKit is a TypeScript library for reading Racelogic VBOX logs, synchronising video, measuring laps and exporting verified copies. The public API is ESM for Node.js 22+ and Bun. There are no runtime npm dependencies.
 
-**Development build · 0.1.0.** This checkout is private for packaging purposes. Tests use synthetic telemetry and generated video. Compatibility with real recorders, Circuit Tools and LapTimer hardware remains unverified. Use disposable copies when evaluating exports.
+**Development build · 0.1.0.** Release candidates require manual npm approval. Tests use synthetic telemetry and generated video. Compatibility with real recorders, Circuit Tools and LapTimer hardware remains unverified. Use disposable copies when evaluating exports.
 
 ## Build and test
 
@@ -13,9 +13,10 @@ bun install --frozen-lockfile
 bun run check
 bun run test
 bun run test:node
+bun run test:package
 ```
 
-The build produces `dist/index.js`, declarations and a local exclusive-rename helper on macOS or Linux. The helper must be built on the target system. Its source is included in the package. Use `node scripts/native.mjs` to rebuild it alongside precompiled JavaScript. Other platforms can use the reading and analysis APIs. Publication fails if the helper or filesystem cannot guarantee exclusive creation.
+The build produces `dist/index.js`, declarations and a local exclusive-rename helper on macOS or Linux. The npm archive includes precompiled helpers for Apple Silicon and Intel Macs and for Linux arm64 and x64. Consumers need no compiler or install scripts. Source checkouts use a compiler for local tests. Bundlers must keep the appropriate executable under `native/` beside the compiled storage module. Other platforms can use the reading and analysis APIs. Publication fails if the helper or filesystem cannot guarantee exclusive creation.
 
 All test inputs live under a fresh directory in the ignored `build/` tree. The media tests exercise two video segments, AAC, a second trim, rejection of unsafe exact cuts and reanalysis of a measured 20-second lap inside a 21-second clip.
 

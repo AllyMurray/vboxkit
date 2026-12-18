@@ -1,3 +1,4 @@
+import { publicationHelper } from './platform.js'
 import { basename, join, resolve } from 'node:path'
 import { copyFile, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
@@ -82,6 +83,7 @@ async function write<K extends Kind>(
   measured?: LapEvidence,
 ): Promise<ExportResult<K>> {
   const dest = destination(o)
+  const binary = await publicationHelper()
   const media = o.media ?? 'required',
     boundary = o.boundary ?? 'exact'
   input((media === 'required' || media === 'log-only') && (boundary === 'exact' || boundary === 'expand'))
@@ -136,6 +138,7 @@ async function write<K extends Kind>(
     dest,
     sources.map((f) => f.path),
     o,
+    binary,
     async (dir, own) => {
       const outputs: (VideoFile | LogFile)[] = []
       for (const [n, f] of sources.entries()) {

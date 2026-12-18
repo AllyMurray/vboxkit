@@ -1,7 +1,6 @@
 {
   "name": "vboxkit",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "Read Racelogic VBOX telemetry, synchronise video, analyse laps and export verified copies.",
   "repository": {
@@ -23,18 +22,33 @@
   "files": [
     "dist/*.js",
     "dist/*.d.ts",
+    "dist/native/publish-*",
     "native/publish.c",
-    "scripts/native.mjs",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/native.mjs",
+    "build": "bun run build:js && bun run build:native",
     "check": "bun run build && tsc -p test/tsconfig.json",
     "test": "bun run build && bun test ./test",
-    "test:node": "bun run build && node --test test/*.test.mjs"
+    "test:node": "bun run build && node --test test/*.test.mjs",
+    "build:js": "tsc -p tsconfig.json",
+    "build:native": "node scripts/native.mjs",
+    "prepack": "node scripts/pack.mjs check",
+    "test:package": "bun run build && node scripts/pack.mjs local && node scripts/consumer.mjs build/vboxkit.tgz"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "6.0.3"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/AllyMurray/vboxkit#readme",
+  "bugs": {
+    "url": "https://github.com/AllyMurray/vboxkit/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

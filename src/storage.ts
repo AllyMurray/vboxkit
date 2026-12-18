@@ -1,6 +1,5 @@
 import { constants } from 'node:fs'
 import { open, lstat, mkdtemp, readdir, realpath, rmdir, unlink } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { basename, dirname, join, resolve, relative, sep } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -57,6 +56,7 @@ export async function stagePackage<T>(
   dest: string,
   sources: string[],
   o: IOOptions,
+  binary: string,
   work: (dir: string, own: (name: string) => Promise<void>) => Promise<T>,
 ): Promise<T> {
   const parent = dirname(dest)
@@ -98,7 +98,6 @@ export async function stagePackage<T>(
         if (!stat.isFile() || stat.nlink !== 1n || identity(stat) !== id) unsafe()
       }
       check(o)
-      const binary = fileURLToPath(new URL('./vboxkit-publish', import.meta.url))
       const r = spawnSync(
         binary,
         [parent, basename(dir), basename(dest), ...parentId.split(':'), ...stageId.split(':')],
