@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, target: darwin-universal }
+          - { runner: macos-26, target: darwin-universal }
           - { runner: ubuntu-24.04, target: linux-x64 }
           - { runner: ubuntu-24.04-arm, target: linux-arm64 }
     runs-on: ${{ matrix.runner }}
@@ -106,7 +106,7 @@ jobs:
         include:
           - { runner: ubuntu-24.04, node: 22 }
           - { runner: ubuntu-24.04-arm, node: 24 }
-          - { runner: macos-15, node: 24 }
+          - { runner: macos-26, node: 24 }
           - { runner: macos-15-intel, node: 22 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
