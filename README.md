@@ -2,7 +2,7 @@
 
 VBoxKit is a TypeScript library for reading Racelogic VBOX logs, synchronising video, measuring laps and exporting verified copies. The public API is ESM for Node.js 22+ and Bun. There are no runtime npm dependencies.
 
-**Development build · 0.1.0.** Release candidates require manual npm approval. Tests use synthetic telemetry and generated video. Compatibility with real recorders, Circuit Tools and LapTimer hardware remains unverified. Use disposable copies when evaluating exports.
+**Development build · 0.1.0.** Release candidates require manual npm approval. Automated tests use synthetic telemetry and generated video. Additional checks on copied recorder files covered log parsing, single-segment trimming and video lookup in Circuit Tools. Device compatibility, visual synchronisation and cuts across inconsistent video joins remain unverified. Use disposable copies when evaluating exports.
 
 ## Build and test
 
@@ -86,9 +86,9 @@ if (!report.passed) console.warn(report.checks[0])
 
 - Video is required by default. Use `media: 'log-only'` explicitly to export only telemetry. A whole-log copy preserves the original bytes, including external references. A log-only cut clears video links.
 - Video operations use local FFmpeg and ffprobe executables. Cuts use stream copy on supported non-fragmented MP4 with one H.264 track and optional synchronised AAC-LC. AVI can be discovered and copied with verifiable timing. AVI cuts are unsupported.
-- The default `boundary: 'exact'` rejects unsafe cuts. Explicit expansion permits enclosing video keyframes or the end of a file. A measured lap also retains the fixes needed to reproduce its crossings. Scored time stays separate from physical video coverage.
+- The default `boundary: 'exact'` rejects unsafe cuts. Explicit expansion permits enclosing video keyframes or the end of a file. Recorder video can start before the log. If a selected sample refers beyond its video or adjacent video clocks disagree, the cut is rejected. A valid interior interval can still be exported. A measured lap also retains the fixes needed to reproduce its crossings. Scored time stays separate from physical video coverage.
 - Call `exportLap(fastest, options)` with a complete lap originating from a live recording. A copied object, restored JSON or a lap built from a standalone log cannot authorise an export. Reopen and reanalyse after restarting the process.
-- Exports use a private stage, check file identities and SHA-256 digests, reopen the log, check references and decode packaged streams before an exclusive rename. An existing destination is never replaced. Cancellation is honoured until commit. Ownership checks can leave an uncertain or interrupted stage for manual inspection.
+- Exports use a private stage, check file identities and SHA-256 digests, reopen the log, check references and decode packaged streams before an exclusive rename. Cut verification compares both encoded video packets and decoded pictures with the source. It may need to decode the original from the beginning. An existing destination is never replaced. Cancellation is honoured until commit. Ownership checks can leave an uncertain or interrupted stage for manual inspection.
 - The result contains a serialisable manifest. Store it securely outside the export directory if needed. Only pass trusted manifests to `verifyExport`. They contain absolute paths and authorise local reads. Verification checks content and timing, without authenticating who supplied the manifest. It cannot detect a byte-identical replacement after export.
 - File operations accept `signal` and `onProgress`. Catch `VBoxKitError` and branch on `code`. Examples include `ABORTED`, `OUTPUT_EXISTS`, `SOURCE_CHANGED`, `UNSUPPORTED_CUT` and `VERIFICATION_FAILED`.
 

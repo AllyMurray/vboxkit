@@ -6,7 +6,7 @@ import { readTelemetry } from './parser.js'
 import { inspectRecording } from './recording.js'
 import { detectCrossings } from './laps.js'
 import { digest, outside } from './storage.js'
-import { decode, probe, payload } from './media.js'
+import { decode, probe, payload, pictures } from './media.js'
 import { cutLog, day, length, mapMedia, readOptions, selection, support } from './plan.js'
 import type {
   CheckName,
@@ -296,6 +296,7 @@ export async function verifyExport(manifest: ExportManifest, o: IOOptions = {}):
         if (m.kind !== 'recording') {
           assert(meta.audio === (await probe(src, o)).audio)
           assert((await payload(src, o, m.segments[j].sourceLocal)) === (await payload(v.path, o)))
+          assert((await pictures(src, o, m.segments[j].sourceLocal)) === (await pictures(v.path, o)))
         }
         await decode(v.path, o)
       }

@@ -99,30 +99,69 @@ export async function probe(path: string, o: IOOptions, cut = false) {
   return { durationMs: quant(durationMs), frameMs, audio: a.length }
 }
 export async function keys(path: string, o: IOOptions) {
-  const data = JSON.parse(
-    await run(
-      'ffprobe',
-      [
-        ...local,
-        '-select_streams',
-        'v:0',
-        '-skip_frame',
-        'nokey',
-        '-show_frames',
-        '-show_entries',
-        'frame=best_effort_timestamp_time',
-        '-of',
-        'json',
-        path,
-      ],
-      o,
-    ),
+  // Some video loggers mark independent pictures in MP4's sync sample
+  // table without setting H.264 IDR flags. These are candidates only.
+  // Verify each cut against a continuous decode of the source.
+  const packets = await run(
+    'ffprobe',
+    [
+      ...local,
+      '-select_streams',
+      'v:0',
+      '-show_packets',
+      '-show_entries',
+      'packet=pts_time,flags',
+      '-of',
+      'csv=p=0',
+      path,
+    ],
+    o,
   )
-  const times: number[] = data.frames.map((f: { best_effort_timestamp_time: string }) =>
-    quant(Number(f.best_effort_timestamp_time) * 1000),
-  )
-  if (times[0] !== 0) fail('UNSUPPORTED_CUT', 'No independently decodable first frame')
+  const times: number[] = []
+  for (const line of packets.split('\n')) {
+    const [time, flags] = line.split(',')
+    if (!flags?.includes('K')) continue
+    const at = Number(time) * 1000
+    if (!Number.isFinite(at) || at < 0 || (times.length && at <= times.at(-1)!))
+      fail('UNSUPPORTED_CUT', 'Invalid MP4 sync sample time')
+    times.push(quant(at))
+  }
+  if (times[0] !== 0) fail('UNSUPPORTED_CUT', 'Missing initial MP4 sync sample')
   return times
+}
+// Compare the decoded pictures too. A stream copy may contain byte-identical
+// packets but lack a reference picture needed to reconstruct the first GOP.
+export async function pictures(path: string, o: IOOptions, r?: RangeMs) {
+  // Older FFmpeg releases only have -vsync. New builds have removed it.
+  const help = await run('ffmpeg', ['-hide_banner', '-h', 'long'], o)
+  const passthrough = help.includes('-fps_mode') ? ['-fps_mode', 'passthrough'] : ['-vsync', '0']
+  return run(
+    'ffmpeg',
+    [
+      '-nostdin',
+      '-xerror',
+      '-err_detect',
+      'explode',
+      ...local,
+      ...(r ? ['-t', String(r.endMs / 1000)] : []),
+      '-i',
+      path,
+      '-map',
+      '0:v:0',
+      ...(r ? ['-vf', 'trim=start=' + r.startMs / 1000 + ':end=' + r.endMs / 1000] : []),
+      ...passthrough,
+      '-c:v',
+      'rawvideo',
+      '-threads',
+      '1',
+      '-f',
+      'hash',
+      '-hash',
+      'sha256',
+      '-',
+    ],
+    o,
+  )
 }
 export async function cutMedia(src: string, target: string, r: RangeMs, o: IOOptions) {
   await run(

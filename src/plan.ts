@@ -70,7 +70,10 @@ export async function mapMedia(
   }
   const maps: SegmentMap[] = []
   for (const [index, samples] of groups) {
-    const anchor = quant(samples[0].elapsedMs! - samples[0].video!.localMs)
+    // avitime is quantised to video frames. Use a robust offset from the
+    // referenced rows in this segment. Never assume the log and MP4 start together.
+    const offsets = samples.map((s) => quant(s.elapsedMs! - s.video!.localMs)).sort((a, b) => a - b)
+    const anchor = offsets[Math.floor(offsets.length / 2)]
     if (
       wanted &&
       (anchor >= wanted.endMs || (samples.at(-1)!.elapsedMs! < wanted.startMs && !files.has(index)))
@@ -81,15 +84,6 @@ export async function mapMedia(
     const { durationMs, frameMs } = await probe(path, o)
     const end = quant(anchor + durationMs)
     if (wanted && end <= wanted.startMs) continue
-    for (const [i, s] of samples.entries()) {
-      const local = s.video!.localMs
-      if (
-        local >= durationMs ||
-        (i > 0 && local < samples[i - 1].video!.localMs) ||
-        Math.abs(quant(s.elapsedMs! - local) - anchor) > Math.max(1, frameMs)
-      )
-        fail('UNSUPPORTED_CUT', 'Video clock is inconsistent with log timing')
-    }
     let startMs = 0,
       endMs = durationMs
     if (wanted) {
@@ -100,6 +94,20 @@ export async function mapMedia(
       endMs = boundaries.find((k) => us(anchor + k) >= us(Math.min(wanted.endMs, end)))!
     }
     const elapsed = { startMs: quant(anchor + startMs), endMs: quant(anchor + endMs) }
+    // A recorder can leave trailing log rows beyond the physical end of
+    // its video. Reject them if selected, without invalidating an earlier cut.
+    let previous = -1
+    for (const s of samples) {
+      if (wanted && (s.elapsedMs! < elapsed.startMs || s.elapsedMs! >= elapsed.endMs)) continue
+      const local = s.video!.localMs
+      if (
+        local >= durationMs ||
+        local < previous ||
+        Math.abs(quant(s.elapsedMs! - local) - anchor) > Math.max(1, frameMs)
+      )
+        fail('UNSUPPORTED_CUT', 'Video clock is inconsistent with selected log timing')
+      previous = local
+    }
     if (maps.length && elapsed.startMs !== maps.at(-1)!.elapsed.endMs)
       fail('UNSUPPORTED_CUT', 'Video spans overlap or contain a gap')
     maps.push({
@@ -131,8 +139,14 @@ export function cutLog(t: Telemetry, i: LogInterpretation, rows: RowEvidence, ma
   const lines = originalLines.slice(0, sections.at(-1)!.line - 1)
   const head: string[] = []
   let avi = false
+  const hasAvi = sections.some((s) => s.name.trim().toLowerCase() === 'avi')
   for (const line of lines) {
-    if (/^\s*\[/.test(line)) avi = /^\s*\[avi\]\s*$/i.test(line)
+    if (maps.length && !hasAvi && /^\s*\[column names\]\s*$/i.test(line))
+      head.push('[AVI]', 'Clip_', 'mp4', '')
+    if (/^\s*\[/.test(line)) {
+      avi = /^\s*\[avi\]\s*$/i.test(line)
+      if (avi && maps.length) head.push('[AVI]', 'Clip_', 'mp4', '')
+    }
     if (!avi) head.push(line)
   }
   const first = t.samples[rows.firstIndex]
@@ -147,7 +161,7 @@ export function cutLog(t: Telemetry, i: LogInterpretation, rows: RowEvidence, ma
   const offsets = channels.flatMap((c, j) => (['avitime', 'avisynctime'].includes(c) ? [j] : []))
   if (indices.length > 1 || offsets.length > 1) fail('UNSUPPORTED_CUT', 'Ambiguous video columns')
   const byIndex = new Map(maps.map((m) => [m.sourceIndex, m]))
-  const out = [header, ...(maps.length ? ['[avi]', 'Clip_', ''] : []), '[data]']
+  const out = [header, '[data]']
   const used = new Set<number>()
   for (const s of t.samples.slice(rows.firstIndex, rows.lastIndex + 1)) {
     const fields = [...s.sourceRow!.fields]
@@ -164,8 +178,9 @@ export function cutLog(t: Telemetry, i: LogInterpretation, rows: RowEvidence, ma
         v.localMs >= m.sourceLocal.endMs
       )
         fail('UNSUPPORTED_CUT', 'A retained sample lies outside its video')
-      fields[indices[0]] = String(m.outputIndex)
-      fields[offsets[0]] = String(quant(v.localMs - m.sourceLocal.startMs))
+      fields[indices[0]] = String(m.outputIndex).padStart(4, '0')
+      const rebased = quant(v.localMs - m.sourceLocal.startMs)
+      fields[offsets[0]] = Number.isInteger(rebased) ? String(rebased).padStart(9, '0') : String(rebased)
       used.add(m.sourceIndex)
     } else {
       for (const index of indices) fields[index] = '0'

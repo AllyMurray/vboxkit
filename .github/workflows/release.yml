@@ -128,7 +128,14 @@ jobs:
         run: |
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           if ! command -v ffmpeg || ! command -v ffprobe; then
-            if [ "$RUNNER_OS" = macOS ]; then
+            if [ "$RUNNER_OS" = macOS ] && [ "$RUNNER_ARCH" = X64 ]; then
+              # No Homebrew Intel bottle. Avoid compiling a full FFmpeg toolchain.
+              tools="$RUNNER_TEMP/media-tools"
+              npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts \
+                @ffmpeg-installer/darwin-x64@4.1.0 @ffprobe-installer/darwin-x64@5.1.0
+              echo "$tools/node_modules/@ffmpeg-installer/darwin-x64" >> "$GITHUB_PATH"
+              echo "$tools/node_modules/@ffprobe-installer/darwin-x64" >> "$GITHUB_PATH"
+            elif [ "$RUNNER_OS" = macOS ]; then
               brew install ffmpeg
             else
               sudo apt-get update -qq

@@ -132,3 +132,46 @@ test(
     })
   },
 )
+
+test(
+  'recorder pre-roll and trailing references cannot invalidate a verified interior cut',
+  { timeout: 30000 },
+  async () => {
+    const rows = Array.from({ length: 16 }, (_, i) =>
+      [
+        '12000' + Math.floor(i / 10) + '.' + (i % 10),
+        55,
+        '0001',
+        String(500 + i * 100).padStart(9, '0'),
+      ].join(' '),
+    )
+    const text = log(
+      rows,
+      'time velocity avifileindex avitime',
+      'File created on 01/01/2000\r\n[AVI]\r\nRun_\r\nmp4',
+    )
+    await fixture(text, async ({ path, source, dest, out }) => {
+      movie(join(source, 'Run_0001.mp4'))
+      assert.equal((await kit.validateRecording(path)).video, 'incomplete')
+      const { manifest } = await kit.trim(
+        path,
+        { startMs: 600, endMs: 1150 },
+        { destination: dest, boundary: 'expand' },
+      )
+      assert.deepEqual(manifest.actual, { startMs: 500, endMs: 1500 })
+      assert.deepEqual(manifest.segments[0].sourceLocal, { startMs: 1000, endMs: 2000 })
+      const exported = readFileSync(manifest.outputs[0].path, 'utf8')
+      assert.match(exported, /\[AVI\]\r\nClip_\r\nmp4/)
+      assert.match(exported, /0001 000000000/)
+      await assert.rejects(
+        kit.trim(
+          path,
+          { startMs: 1400, endMs: 1550 },
+          { destination: join(out, 'missing'), boundary: 'expand' },
+        ),
+        code('UNSUPPORTED_CUT'),
+      )
+      assert.equal(existsSync(join(out, 'missing')), false)
+    })
+  },
+)
