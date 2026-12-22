@@ -1,5 +1,11 @@
 # VBoxKit changelog
 
+## 0.1.3
+
+### Patch Changes
+
+- 9228f02: Shorten the npm README to a runnable telemetry example, installation steps and links to the [VBoxKit guides and API reference](https://allymurray.github.io/vboxkit/).
+
 ## 0.1.2
 
 ### Patch Changes
