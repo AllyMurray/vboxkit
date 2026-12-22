@@ -1,0 +1,183 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs-site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: bun install --frozen-lockfile
+      - name: Check dependency audit regressions
+        if: github.event_name == 'pull_request'
+        env:
+          AUDIT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bun ../scripts/audit-dependencies.mjs docs-site "$AUDIT_BASE_SHA"
+      - run: bun run build
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, node: 22.x, target: linux-x64 }
+          - { runner: ubuntu-24.04-arm, node: 24.x, target: linux-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node }}
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Check dependency audit regressions
+        if: matrix.node == '24.x' && github.event_name == 'pull_request'
+        env:
+          AUDIT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bun scripts/audit-dependencies.mjs . "$AUDIT_BASE_SHA"
+      - name: Build, check declarations and compile the Linux helper
+        run: bun run check
+      - name: Check tooling, release policy and documentation examples
+        if: matrix.node == '24.x'
+        run: |
+          bun run lint
+          bun run test:dependency-policy
+          bun run test:release
+          bun run docs:check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helper-${{ matrix.target }}
+          path: dist/native/publish-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 2
+
+  pack:
+    needs: native
+    # Build and test on the same Apple Silicon runner.
+    runs-on: macos-26
+    timeout-minutes: 20
+    outputs:
+      sha512: ${{ steps.pack.outputs.sha512 }}
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: helper-*
+          merge-multiple: true
+          path: dist/native
+      - name: Build declarations and check contracts
+        run: |
+          test "$(node -p 'process.arch')" = arm64
+          node scripts/native.mjs
+          chmod 755 dist/native/publish-*
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build:js
+          bun x --no-install tsc -p test/tsconfig.json
+      - id: pack
+        run: node scripts/pack.mjs release "$RUNNER_TEMP/package.tgz"
+      - name: Install and test the archive on Apple Silicon
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HASH: ${{ steps.pack.outputs.sha512 }}
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            brew install ffmpeg
+          fi
+          file="$RUNNER_TEMP/package.tgz"
+          test "$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$HASH"
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
+          node scripts/consumer.mjs "$file"
+      - name: Record the exact release archive
+        env:
+          HASH: ${{ steps.pack.outputs.sha512 }}
+        run: |
+          echo "sha512-$HASH" > "$RUNNER_TEMP/integrity.txt"
+          echo "Candidate run $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/integrity.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vboxkit-candidate
+          path: |
+            ${{ runner.temp }}/package.tgz
+            ${{ runner.temp }}/integrity.txt
+          retention-days: 90
+          if-no-files-found: error
+
+  validate:
+    name: validate (${{ matrix.label }})
+    needs: pack
+    # Keep the required checks red if an earlier build failed.
+    if: '!cancelled()'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, node: 22.x, label: 22.x }
+          - { runner: ubuntu-24.04-arm, node: 24.x, label: 24.x }
+          - { runner: macos-15-intel, node: 22.x, label: Intel Mac }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Require a tested package
+        if: needs.pack.result != 'success'
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vboxkit-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Install test tools
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            if [ "$RUNNER_OS" = macOS ]; then
+              test "$RUNNER_ARCH" = X64
+              # No Homebrew Intel bottle. Avoid compiling a full FFmpeg toolchain.
+              tools="$RUNNER_TEMP/media-tools"
+              npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts \
+                @ffmpeg-installer/darwin-x64@4.1.0 @ffprobe-installer/darwin-x64@5.1.0
+              # With lifecycle scripts disabled, ffprobe is extracted without execute permission.
+              chmod u+x "$tools/node_modules/@ffmpeg-installer/darwin-x64/ffmpeg" "$tools/node_modules/@ffprobe-installer/darwin-x64/ffprobe"
+              echo "$tools/node_modules/@ffmpeg-installer/darwin-x64" >> "$GITHUB_PATH"
+              echo "$tools/node_modules/@ffprobe-installer/darwin-x64" >> "$GITHUB_PATH"
+            else
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            fi
+          fi
+      - name: Install and test the release archive without lifecycle scripts
+        env:
+          HASH: ${{ needs.pack.outputs.sha512 }}
+        run: |
+          file="$RUNNER_TEMP/candidate/package.tgz"
+          test "$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$HASH"
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
+          node scripts/consumer.mjs "$file"

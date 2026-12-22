@@ -1,0 +1,48 @@
+---
+title: VBOX telemetry for TypeScript
+description: Read Racelogic VBOX logs, synchronise video, measure laps and export verified clips in Node.js or Bun.
+template: splash
+hero:
+  title: VBoxKit
+  tagline: Read Racelogic VBOX telemetry, match samples to video and export your fastest lap with TypeScript.
+  actions:
+    - text: Get started
+      link: /vboxkit/getting-started/quick-start/
+      icon: right-arrow
+    - text: API reference
+      link: /vboxkit/api/
+      variant: secondary
+---
+
+<div class="start">
+<section>
+
+## Read your first log
+
+[Install VBoxKit](/vboxkit/getting-started/installation/) with npm or Bun. You only need a VBO file to inspect speed and timing.
+
+```ts
+import { readTelemetry, sampleAt } from 'vboxkit'
+
+const run = await readTelemetry('./input/Run.vbo')
+const hit = sampleAt(run, {
+  clock: 'elapsed',
+  elapsedMs: 17_000,
+})
+if (hit.matched) console.log(hit.sample.speedKmh)
+```
+
+</section>
+<section>
+
+## Work with a recording
+
+- [Find logs and match video files](/vboxkit/guides/recordings/)
+- [Synchronise an independent camera](/vboxkit/examples/camera/)
+- [Time laps and sectors](/vboxkit/guides/lap-timing/)
+- [Compare two laps](/vboxkit/guides/comparisons/)
+- [Export and verify a clip](/vboxkit/guides/exports/)
+- [Troubleshoot missing samples and failed cuts](/vboxkit/guides/troubleshooting/)
+
+</section>
+</div>

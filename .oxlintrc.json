@@ -1,0 +1,18 @@
+{
+  "overrides": [
+    {
+      "files": ["src/types.ts"],
+      "rules": {
+        "no-unused-private-class-members": "off",
+        "typescript/no-useless-empty-export": "off"
+      }
+    },
+    {
+      "files": ["test/contract.ts"],
+      "rules": {
+        "no-unused-vars": "off",
+        "no-unused-expressions": "off"
+      }
+    }
+  ]
+}

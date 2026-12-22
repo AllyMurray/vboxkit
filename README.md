@@ -2,6 +2,8 @@
 
 VBoxKit is a TypeScript library for reading Racelogic VBOX logs, synchronising video, measuring laps and exporting verified copies. The public API is ESM for Node.js 22+ and Bun. There are no runtime npm dependencies.
 
+[Documentation](https://allymurray.github.io/vboxkit/) · [Quick start](https://allymurray.github.io/vboxkit/getting-started/quick-start/) · [API reference](https://allymurray.github.io/vboxkit/api/) · [Examples](https://allymurray.github.io/vboxkit/examples/sectors/)
+
 ## Install
 
 Install [VBoxKit from npm](https://www.npmjs.com/package/vboxkit) with your package manager.
@@ -29,11 +31,12 @@ Automated tests use synthetic telemetry and generated video. Additional checks o
 
 ## Build and test from source
 
-Use Bun, Node.js and a C compiler. The test suite also requires FFmpeg with libx264 and AAC encoding, plus ffprobe. Run these commands from this directory.
+Use the Bun release pinned in `.bun-version`, Node.js 24 and a C compiler. The test suite also requires FFmpeg with libx264 and AAC encoding, plus ffprobe. Run these commands from this directory.
 
 ```sh
 bun install --frozen-lockfile
 bun run check
+bun run lint
 bun run test
 bun run test:node
 bun run test:package
@@ -42,6 +45,25 @@ bun run test:package
 The build produces `dist/index.js`, declarations and a local exclusive-rename helper on macOS or Linux. The npm archive includes precompiled helpers for Apple Silicon and Intel Macs and for Linux arm64 and x64. Consumers need no compiler or install scripts. Source checkouts use a compiler for local tests. Bundlers must keep the appropriate executable under `native/` beside the compiled storage module. Other platforms can use the reading and analysis APIs. Publication fails if the helper or filesystem cannot guarantee exclusive creation.
 
 All test inputs live under a fresh directory in the ignored `build/` tree. The media tests exercise two video segments, AAC, a second trim, rejection of unsafe exact cuts and reanalysis of a measured 20-second lap inside a 21-second clip.
+
+## Documentation site
+
+The [Astro Starlight site](docs-site/) has its own Bun lockfile. From the repository root, install the site dependencies separately and start the development server.
+
+```sh
+(cd docs-site && bun install --frozen-lockfile)
+bun run docs:dev
+```
+
+Open the server's `/vboxkit/` path. Edit pages under `docs-site/src/content/docs/` and navigation in `docs-site/astro.config.mjs`. For a production preview with search, run the following commands after the source build.
+
+```sh
+bun run docs:check
+bun run docs:build
+bun run docs:preview
+```
+
+The example check compiles TypeScript snippets, runs the self-contained JavaScript examples and checks API coverage. The production build checks internal links and writes the Pages artifact to `docs-site/dist/`. See [Releasing VBoxKit](RELEASING.md) for the Changesets workflow, npm approval and documentation deployment.
 
 ## Read and synchronise
 

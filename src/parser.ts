@@ -120,7 +120,7 @@ function metadata(h: Header, o: ReadOptions) {
         : null
   if (date === null) issues.push({ code: 'UNKNOWN_DATE', message: 'No reliable UTC day' })
   const base = (h.avi ?? []).find(Boolean)
-  const videoBaseName = base && !/[\/\\:\0]/.test(base) && !base.startsWith('.') ? base : null
+  const videoBaseName = base && !/[/\\:\0]/.test(base) && !base.startsWith('.') ? base : null
   const gates: Gate[] = []
   if (o.includePosition === true)
     for (const line of h.laptiming ?? []) {

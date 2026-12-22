@@ -1,7 +1,6 @@
-name: Release
+name: release
 
 on:
-  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -10,12 +9,12 @@ on:
         type: choice
         options: [inspect, stage, finalize]
         default: inspect
-        description: Check the archive, stage it for npm approval, or finalize after approval
+        description: Inspect a CI archive, retry staging or finalize after approval
         required: true
       run_id:
         type: string
         required: true
-        description: Successful main push run ID for the current commit
+        description: Original successful main push run ID from ci.yml
       version:
         type: string
         required: true
@@ -25,148 +24,68 @@ permissions:
   contents: read
 
 concurrency:
-  group: vboxkit-${{ github.event_name == 'workflow_dispatch' && 'manual' || github.ref }}
+  group: release-main
   cancel-in-progress: false
 
 jobs:
-  native:
-    if: github.event_name != 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: ubuntu-24.04, target: linux-x64 }
-          - { runner: ubuntu-24.04-arm, target: linux-arm64 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: node scripts/native.mjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: helper-${{ matrix.target }}
-          path: dist/native/publish-${{ matrix.target }}
-          if-no-files-found: error
-          retention-days: 2
+  security:
+    if: github.ref == 'refs/heads/main' && github.repository == 'AllyMurray/vboxkit'
+    uses: ./.github/workflows/dependency-security.yml
 
-  pack:
-    needs: native
-    # Build and test on the same Apple Silicon runner.
-    runs-on: macos-26
-    timeout-minutes: 20
+  plan:
+    needs: security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
     outputs:
-      sha512: ${{ steps.pack.outputs.sha512 }}
-      version: ${{ steps.pack.outputs.version }}
+      operation: ${{ steps.plan.outputs.operation }}
+      version: ${{ steps.plan.outputs.version }}
+      run_id: ${{ steps.plan.outputs.run_id }}
+      docs: ${{ steps.plan.outputs.docs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24.x
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: helper-*
-          merge-multiple: true
-          path: dist/native
-      - name: Build declarations and check contracts
-        run: |
-          test "$(node -p 'process.arch')" = arm64
-          node scripts/native.mjs
-          chmod 755 dist/native/publish-*
-          npm install --global "$(node -p 'require("./package.json").packageManager')"
-          bun install --frozen-lockfile --ignore-scripts
-          bun audit
-          bun run build:js
-          bun x --no-install tsc -p test/tsconfig.json
-          node --test scripts/release.test.mjs
-      - id: pack
-        run: node scripts/pack.mjs release "$RUNNER_TEMP/package.tgz"
-      - name: Install and test the archive on Apple Silicon
+      - name: Select release operation and locate the tested CI archive
+        id: plan
         env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-          HASH: ${{ steps.pack.outputs.sha512 }}
-        run: |
-          if ! command -v ffmpeg || ! command -v ffprobe; then
-            brew install ffmpeg
-          fi
-          file="$RUNNER_TEMP/package.tgz"
-          test "$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$HASH"
-          ffmpeg -version | sed -n '1p'
-          ffprobe -version | sed -n '1p'
-          node scripts/consumer.mjs "$file"
-      - name: Record the exact release archive
-        env:
-          HASH: ${{ steps.pack.outputs.sha512 }}
-        run: |
-          echo "sha512-$HASH" > "$RUNNER_TEMP/integrity.txt"
-          echo "Candidate run $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/integrity.txt" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vboxkit-candidate
-          path: |
-            ${{ runner.temp }}/package.tgz
-            ${{ runner.temp }}/integrity.txt
-          retention-days: 30
-          if-no-files-found: error
+          BEFORE_SHA: ${{ github.event.before }}
+          OPERATION: ${{ inputs.operation }}
+          RUN_ID: ${{ inputs.run_id }}
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs plan
 
-  installed:
-    needs: pack
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: ubuntu-24.04, node: 22 }
-          - { runner: ubuntu-24.04-arm, node: 24 }
-          - { runner: macos-15-intel, node: 22 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+  prepare:
+    needs: plan
+    if: needs.plan.outputs.operation == 'prepare'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup
+      - run: bun install --frozen-lockfile --ignore-scripts
+      # Only maintain the version PR. The stage job owns npm access.
+      - name: Open or update the release pull request
+        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
-          node-version: ${{ matrix.node }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: vboxkit-candidate
-          path: ${{ runner.temp }}/candidate
-      - name: Install test tools
-        run: |
-          npm install --global "$(node -p 'require("./package.json").packageManager')"
-          if ! command -v ffmpeg || ! command -v ffprobe; then
-            if [ "$RUNNER_OS" = macOS ]; then
-              test "$RUNNER_ARCH" = X64
-              # No Homebrew Intel bottle. Avoid compiling a full FFmpeg toolchain.
-              tools="$RUNNER_TEMP/media-tools"
-              npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts \
-                @ffmpeg-installer/darwin-x64@4.1.0 @ffprobe-installer/darwin-x64@5.1.0
-              # With lifecycle scripts disabled, ffprobe is extracted without execute permission.
-              chmod u+x "$tools/node_modules/@ffmpeg-installer/darwin-x64/ffmpeg" "$tools/node_modules/@ffprobe-installer/darwin-x64/ffprobe"
-              echo "$tools/node_modules/@ffmpeg-installer/darwin-x64" >> "$GITHUB_PATH"
-              echo "$tools/node_modules/@ffprobe-installer/darwin-x64" >> "$GITHUB_PATH"
-            else
-              sudo apt-get update -qq
-              sudo apt-get install -y --no-install-recommends ffmpeg
-            fi
-          fi
-      - name: Install and test the release archive without lifecycle scripts
-        env:
-          HASH: ${{ needs.pack.outputs.sha512 }}
-        run: |
-          file="$RUNNER_TEMP/candidate/package.tgz"
-          test "$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$HASH"
-          ffmpeg -version | sed -n '1p'
-          ffprobe -version | sed -n '1p'
-          node scripts/consumer.mjs "$file"
+          version-script: bun run version:packages
+          pr-title: "chore: release VBoxKit for npm approval"
+          commit-message: "chore: version VBoxKit"
+          create-github-releases: false
+          push-git-tags: false
 
   inspect:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'AllyMurray/vboxkit'
+    needs: plan
+    if: needs.plan.outputs.run_id != ''
     permissions:
       actions: read
       contents: read
@@ -179,18 +98,18 @@ jobs:
         with:
           name: vboxkit-candidate
           path: ${{ runner.temp }}/candidate
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ needs.plan.outputs.run_id }}
           github-token: ${{ github.token }}
       - name: Validate the original build before any privileged job
         env:
-          VERSION: ${{ inputs.version }}
-          RUN_ID: ${{ inputs.run_id }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          RUN_ID: ${{ needs.plan.outputs.run_id }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release.mjs inspect "$RUNNER_TEMP/candidate"
 
   stage:
-    needs: inspect
-    if: inputs.operation == 'stage'
+    needs: [plan, inspect]
+    if: needs.plan.outputs.operation == 'stage'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -207,19 +126,19 @@ jobs:
         with:
           name: vboxkit-candidate
           path: ${{ runner.temp }}/candidate
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ needs.plan.outputs.run_id }}
           github-token: ${{ github.token }}
       - run: npm install --global --ignore-scripts npm@11.21.3
       - name: Stage the tested archive for npm approval
         env:
-          VERSION: ${{ inputs.version }}
-          RUN_ID: ${{ inputs.run_id }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          RUN_ID: ${{ needs.plan.outputs.run_id }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release.mjs stage "$RUNNER_TEMP/candidate"
 
   finalize:
-    needs: inspect
-    if: inputs.operation == 'finalize'
+    needs: [plan, inspect]
+    if: needs.plan.outputs.operation == 'finalize'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -232,11 +151,23 @@ jobs:
         with:
           name: vboxkit-candidate
           path: ${{ runner.temp }}/candidate
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ needs.plan.outputs.run_id }}
           github-token: ${{ github.token }}
       - name: Verify the approved public archive before creating a GitHub release
         env:
-          VERSION: ${{ inputs.version }}
-          RUN_ID: ${{ inputs.run_id }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          RUN_ID: ${{ needs.plan.outputs.run_id }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release.mjs finalize "$RUNNER_TEMP/candidate"
+
+  docs:
+    needs: [plan, prepare, stage, finalize]
+    if: >-
+      !cancelled() && !failure() && needs.plan.outputs.docs == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-docs.yml
+    with:
+      ref: ${{ github.sha }}

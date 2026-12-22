@@ -1,0 +1,19 @@
+name: Set up Node and Bun
+description: Use the repository's pinned Bun release for the library and docs
+inputs:
+  node-version:
+    description: Node.js runtime
+    default: 24.x
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+    - name: Check and install pinned Bun
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        node scripts/check-bun-version.mjs
+        npm install --global "bun@$(cat .bun-version)"
+        test "$(bun --version)" = "$(cat .bun-version)"

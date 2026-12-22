@@ -10,7 +10,7 @@
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "bun@1.4.3",
+  "packageManager": "bun@1.4.5",
   "sideEffects": false,
   "types": "./dist/index.d.ts",
   "exports": {
@@ -36,14 +36,25 @@
     "build:js": "tsc -p tsconfig.json",
     "build:native": "node scripts/native.mjs",
     "prepack": "node scripts/pack.mjs check",
-    "test:package": "bun run build && node scripts/pack.mjs local && node scripts/consumer.mjs build/vboxkit.tgz"
+    "test:package": "bun run build && node scripts/pack.mjs local && node scripts/consumer.mjs build/vboxkit.tgz",
+    "lint": "oxlint --deny-warnings src scripts test docs-site/check-links.mjs",
+    "check:bun-version": "node scripts/check-bun-version.mjs",
+    "test:release": "node --test scripts/release.test.mjs",
+    "test:dependency-policy": "bun test ./scripts/dependencies.test.mjs",
+    "docs:dev": "bun run --cwd docs-site dev",
+    "docs:build": "bun run --cwd docs-site build",
+    "docs:preview": "bun run --cwd docs-site preview",
+    "docs:check": "node scripts/check-docs.mjs",
+    "version:packages": "bun x --no-install changeset version && bun install --lockfile-only --ignore-scripts"
   },
   "devDependencies": {
+    "@changesets/cli": "3.2.0",
     "@types/node": "^22.0.0",
+    "oxlint": "1.98.0",
     "typescript": "6.0.3"
   },
   "license": "MIT",
-  "homepage": "https://github.com/AllyMurray/vboxkit#readme",
+  "homepage": "https://allymurray.github.io/vboxkit/",
   "bugs": {
     "url": "https://github.com/AllyMurray/vboxkit/issues"
   },
