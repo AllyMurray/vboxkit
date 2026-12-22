@@ -1,5 +1,11 @@
 # VBoxKit changelog
 
+## 0.1.2
+
+### Patch Changes
+
+- 0151332: Link the package homepage and README to the new [VBoxKit documentation](https://allymurray.github.io/vboxkit/), with guides, runnable examples and a complete API reference.
+
 ## 0.1.1
 
 - Add npm and Bun installation instructions and clarify the tools required for telemetry, video and source builds. The public API and runtime code are unchanged.
