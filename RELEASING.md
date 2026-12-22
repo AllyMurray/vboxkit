@@ -1,47 +1,47 @@
 # Releasing VBoxKit
 
-Build once on GitHub and use the same archive for testing, staging and verification. No push or tag directly publishes a package. Keep the selected commit at the tip of main until finalization.
+A feature PR carries a changeset. Merging the resulting release PR starts automatic staging. **Publication requires approval in npm.** Keep the release commit at the tip of `main` through finalization. A tag, a docs-only change or a plain push without a version increase cannot publish a package.
 
-## Prepare the candidate
+## Prepare a change
 
-1. Use an unreleased 0.x.y version in package.json and add its entry to CHANGELOG.md. Run the checks below.
-2. Push the reviewed commit to main. Open the [Release workflow](https://github.com/AllyMurray/vboxkit/actions/workflows/release.yml) and wait for the push run to pass. Record its numeric run ID and the SHA-512 integrity in the job summary.
-3. Run the workflow on main with the **inspect** operation, the successful push run ID and the exact package version. This verifies the source, commit, repository, archive metadata and hash without npm credentials.
-
-The push build compiles a universal macOS executable and two static Linux executables, checks the package inventory and tests the same archive with npm and Bun on both architectures of both operating systems. The archive and its checksum are stored as the vboxkit-candidate artifact for 30 days. Local package tests contain only the current platform's helper and must never be used for publication.
+1. Use Node.js 24 and the Bun version in `.bun-version`. Run `bun install --frozen-lockfile` and `(cd docs-site && bun install --frozen-lockfile)`.
+2. For a package change, run `bun x --no-install changeset`. Choose a patch or minor release, write a user-facing note and commit the generated file with the change. Leave versioning and the changelog to Changesets. Docs and CI changes alone need no changeset.
+3. Run the checks below, then open the feature PR. The local archive includes only the current platform's helper and cannot be used for publication.
 
 ~~~sh
-bun install --frozen-lockfile
 bun run check
-bun audit
+bun run lint
+bun run test:dependency-policy
+bun run test:release
 bun run test:package
-node --test scripts/release.test.mjs
+bun run docs:check
+bun run docs:build
+bun audit
+(cd docs-site && bun audit)
 ~~~
 
-## First package
+## Merge the release PR
 
-If npm does not yet offer package settings for this name, the maintainer can [create a package by staging it](https://docs.npmjs.com/cli/v11/commands/npm-stage/) from an authenticated npm CLI with staged publishing support. Use the inspected GitHub archive. Verify it against the job summary before uploading. Do not upload the same version again from Actions.
+The [release workflow](https://github.com/AllyMurray/vboxkit/actions/workflows/release.yml) audits both projects on `main`. Pending changesets open or update a release PR on `changeset-release/main`. Review the version, changelog and changeset removals. If GitHub requests approval to run the bot-created PR checks, [approve those workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow). Merge after CI passes.
 
-~~~sh
-gh run download "$RUN_ID" --repo AllyMurray/vboxkit --name vboxkit-candidate --dir candidate
-test "sha512-$(openssl dgst -sha512 -binary candidate/package.tgz | openssl base64 -A)" = "$(cat candidate/integrity.txt)"
-# Cache the CI version of npm without changing the global installation.
-npm exec --yes --ignore-scripts --package=npm@11.21.3 -- npm stage --help
-npm exec --yes --offline --ignore-scripts --package=npm@11.21.3 -- npm stage publish ./candidate/package.tgz --offline --dry-run --json --ignore-scripts --access=public --tag=latest --registry=https://registry.npmjs.org/
-~~~
+When the version increases and the pending changesets have been consumed, release waits for the [CI push run](https://github.com/AllyMurray/vboxkit/actions/workflows/ci.yml) on the merged commit. CI builds a universal macOS executable and two static Linux executables. It checks the package inventory and tests the same archive with npm and Bun on both architectures of both operating systems. The docs job builds the production site. A failed or skipped required job blocks staging.
 
-Check that the offline rehearsal reports the same integrity value. When ready to send the inspected version for approval, sign in to npm and stage it once.
+CI saves `package.tgz` and `integrity.txt` in the `vboxkit-candidate` artifact for 90 days. Record the **CI push run ID**, package version and SHA-512 integrity from the summaries. Release downloads and inspects that archive, verifies its origin, manifest and checksum, then stages the same bytes with provenance. Only the stage job requests npm credentials via OIDC.
 
-~~~sh
-npm exec --yes --ignore-scripts --package=npm@11.21.3 -- npm stage publish ./candidate/package.tgz --ignore-scripts --access=public --tag=latest --registry=https://registry.npmjs.org/
-~~~
+## Approve and finalize
 
-## Trusted publisher and approval
+1. Review the package, version, contents and integrity in npm Staged Packages. Approve with two-factor authentication when ready. Reject an incorrect candidate before attempting a replacement.
+2. Run the release workflow manually on `main` with **finalize**, the original CI push run ID and exact version. The workflow verifies the public registry integrity, latest tag and downloaded bytes against that archive before creating the `vboxkit@<version>` tag and GitHub release. It also refreshes Pages.
 
-In npm package settings choose GitHub Actions. Use owner **AllyMurray**, repository **vboxkit**, workflow **release.yml** and no environment. Leave **Allow npm publish** and **Allow npm dist-tag** unchecked. No npm token belongs in GitHub secrets. Set up the connection when ready to use it. [npm requires the first successful trusted publish within two days](https://docs.npmjs.com/trusted-publishers/).
+## Recovery
 
-- For a connected package, run **stage** on main with the original successful push run ID and version. Only this job requests an OIDC token. It uses npm staged publishing with provenance. The archive remains private pending approval.
-- Check the package, version, contents and integrity in npm Staged Packages. Approve with two-factor authentication when ready. If the staged version is wrong, reject it before staging a replacement. A public version cannot be reused.
-- After approval, run **finalize** on main with the same push run ID and version. It checks the public version, latest tag, registry integrity and downloaded bytes before creating the matching Git tag and GitHub release. Retry only finalization if npm has not finished processing.
+- **inspect** checks a successful CI push archive without npm credentials. Select the original numeric CI run ID and version on `main`. PR runs, manual CI runs and release workflow IDs are ineligible.
+- **stage** retries a failed or timed-out staging operation using that same tested archive. Check npm first to avoid submitting a version twice. A public version cannot be reused.
+- **finalize** can be retried after npm finishes processing. If the tag and release already exist, the workflow checks the tag and skips duplicate creation.
+- If `main` moved or the artifact expired, investigate the original run and npm state before proceeding. Do not substitute a local rebuild for a staged or approved archive.
 
-If a branch moves or an artifact expires before approval, investigate the original run and the current npm state before proceeding. Never substitute a local rebuild for an already approved artifact.
+## Repository settings
+
+- In GitHub Actions, allow Actions to create and approve pull requests. The workflow uses that permission to maintain a release PR. Review and merge stay with maintainers.
+- Use [GitHub Actions as the Pages source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site). Changes under `docs-site/` or to `deploy-docs.yml` trigger deployment from the main commit after the release checks. For a manual rebuild, run [Deploy Docs](https://github.com/AllyMurray/vboxkit/actions/workflows/deploy-docs.yml) on `main`.
+- Configure the [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) for owner **AllyMurray**, repository **vboxkit**, workflow **release.yml** and no environment. Leave **Allow npm publish** and **Allow npm dist-tag** unchecked. No npm token belongs in GitHub secrets.

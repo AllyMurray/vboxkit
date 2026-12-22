@@ -1,0 +1,48 @@
+:root {
+  --sl-color-accent-low: #192e5e;
+  --sl-color-accent: #87aeff;
+  --sl-color-accent-high: #bfd5ff;
+  --sl-color-black: #0c1423;
+  --sl-color-gray-6: #131f33;
+  --sl-color-gray-5: #25344a;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e6efff;
+  --sl-color-accent: #234bc6;
+  --sl-color-accent-high: #153686;
+  --sl-color-white: #0c1a30;
+  --sl-color-gray-1: #172842;
+  --sl-color-gray-2: #384c68;
+  --sl-color-gray-5: #d7e0ef;
+  --sl-color-gray-6: #edf2fa;
+  --sl-color-gray-7: #f7f9fd;
+  --sl-color-black: #fff;
+}
+
+.site-title {
+  gap: 0.55rem;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  color: var(--sl-color-white);
+}
+
+.site-title img { height: 2rem; }
+h1, h2, h3 { letter-spacing: -0.03em; }
+.sl-link-button { border-radius: 0.45rem; font-weight: 600; }
+
+.start {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 6%;
+  border-top: 1px solid var(--sl-color-hairline);
+  padding-top: 2.5rem;
+}
+.start > section { min-width: 0; margin-top: 0; }
+.start h2 { font-size: var(--sl-text-2xl); }
+.start ul { padding-left: 1.25rem; }
+.start li + li { margin-top: 0.7rem; }
+
+@media (max-width: 49.99rem) {
+  .start { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+}

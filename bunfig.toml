@@ -1,0 +1,15 @@
+[install]
+exact = true
+minimumReleaseAge = 86400
+linker = "isolated"
+globalStore = true
+
+[install.security]
+scanner = "./scripts/release-age-scanner.mjs"
+
+[fmt]
+singleQuote = true
+semi = false
+printWidth = 110
+sortImports = false
+sortPackageJson = false
